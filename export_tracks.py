@@ -4,22 +4,32 @@ import subprocess
 import os
 import time
 
-REQUIRED = ["yandex-music", "colorama", "tqdm", "requests"]
+# Before 3.2.0 yandex-music can crash when the API omits a field (2.x: an artist without "id")
+REQUIRED = ["yandex-music>=3.2.0", "colorama", "tqdm", "requests"]
+
+def _version_tuple(version):
+    import re
+    return tuple(int(n) for n in re.findall(r"\d+", version)[:3])
 
 def _ensure_deps():
     import importlib
+    from importlib.metadata import version
     missing = []
-    for pkg in REQUIRED:
+    for requirement in REQUIRED:
+        pkg, _, minimum = requirement.partition(">=")
         mod_name = pkg.replace("-", "_")
         try:
             importlib.import_module(mod_name)
+            if minimum and _version_tuple(version(pkg)) < _version_tuple(minimum):
+                missing.append(requirement)
         except ImportError:
-            missing.append(pkg)
+            missing.append(requirement)
     if missing:
-        print(f"[Yepdex] Missing packages: {', '.join(missing)}. Installing...")
+        print(f"[Yepdex] Missing or outdated packages: {', '.join(missing)}. Installing...")
         subprocess.check_call([sys.executable, "-m", "pip", "install", *missing])
         print("[Yepdex] Done! Restarting...\n")
-        os.execv(sys.executable, [sys.executable] + sys.argv)
+        # not os.execv: on Windows it breaks on paths with spaces
+        sys.exit(subprocess.call([sys.executable] + sys.argv))
 
 _ensure_deps()
 # === End auto-install ===
